@@ -1511,9 +1511,9 @@
              ;; as-of (PR C): the tx being viewed, or "" for live. When set, every
              ;; POST carries it and the server forces read-only access.
              :data-signals:at (format "'%s'" (or at ""))
-             :data-signals:histpanel "false"
+             :data-signals:histpanel "false"     ; 🕘 history modal open? (live page)
              ;; set by data-indicator while /recompute is in flight
-             :data-signals:recomputing "false"     ; 🕘 history modal open? (live page)
+             :data-signals:recomputing "false"
              :data-signals:bname "''"            ; new-branch name (fork modal)
              :data-signals:branchact "''"        ; fork | delete | merge-preview/apply
              :data-signals:branchpanel "false"   ; 🌿 modal open?
@@ -1622,7 +1622,14 @@
   []
   [:button {:class "btn"
             :data-on:click "@post('/recompute')"
-            :data-indicator:recomputing true
+            ;; "" and NOT `true`: hiccup renders a boolean attribute
+            ;; XHTML-style (`name="name"`), which hands Datastar a KEY
+            ;; (`:recomputing`) *and* a value (`"data-indicator:recomputing"`)
+            ;; at once. `data-indicator` takes one or the other — the pair threw
+            ;; `KeyAndValueProvided` in the console and the plugin never
+            ;; installed, so the button neither swapped its glyph nor disabled.
+            ;; An empty value reads as absent (Datastar tests `!== ""`).
+            :data-indicator:recomputing ""
             :data-attr:disabled "$recomputing"
             :title "recalculate every cell (refreshes values like today's date)"}
    [:span {:data-show "!$recomputing"} "↻"]

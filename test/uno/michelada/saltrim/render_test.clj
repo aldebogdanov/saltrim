@@ -124,7 +124,28 @@
     (testing "and it shows that it is busy, because it is not instant"
       (is (str/includes? b "data-indicator:recomputing"))
       (is (str/includes? b "$recomputing")
-          "a control that looks instant and is not teaches people to press twice"))))
+          "a control that looks instant and is not teaches people to press twice"))
+    (testing "the indicator names its signal with a KEY and no value"
+      ;; hiccup renders `true` XHTML-style, as `name="name"` — which is a key
+      ;; AND a value to Datastar, and `data-indicator` takes one or the other:
+      ;; the pair threw `KeyAndValueProvided`, the plugin never installed, and
+      ;; the button silently stopped indicating anything. Datastar reads an
+      ;; empty value as absent, so `""` is how a key-only attribute is written.
+      (is (re-find #"data-indicator:recomputing(=\"\")?[\s/>]" b)
+          "an empty value (or none), so only the key names the signal")
+      (is (not (str/includes? b "data-indicator:recomputing=\"data-indicator"))
+          "never hiccup's boolean form — Datastar refuses key + value"))))
+
+(deftest no-datastar-attribute-is-written-as-a-boolean
+  ;; The general shape of the bug above: hiccup turns `:data-foo true` into
+  ;; `data-foo="data-foo"`, so every Datastar attribute written that way is
+  ;; handed the attribute NAME as its expression. Depending on the plugin that
+  ;; is a refused key+value pair (`data-indicator`), or worse, an expression
+  ;; that parses and means something else. Datastar attributes take strings —
+  ;; `""` for the ones that only need to be present.
+  (let [src (slurp (clojure.java.io/resource "uno/michelada/saltrim/web/render.clj"))]
+    (is (empty? (re-seq #":data-[\w:.$-]+ true\b" src))
+        "a Datastar attribute must carry a string, not a boolean")))
 
 (deftest toolrows-wrap-so-no-control-is-unreachable
   ;; Without flex-wrap a .toolrow is nowrap: once its controls no longer fit
