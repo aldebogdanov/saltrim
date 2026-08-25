@@ -88,6 +88,12 @@ If the user types `/caveman`, invoke the `caveman` Skill.
   Benchmarks are in the gate because they have already caught three defects
   nobody knew about (`doc/bench.md`), each invisible to the test suite: tests
   prove the answer, only the bench proves the sheet still opens.
+  **CI runs 1 and 2 on every PR** (`.github/workflows/ci.yml`: both suites plus
+  the `:advanced` compile and `node --check`), so a red suite now blocks a merge
+  instead of surfacing at release time. That does not move the gate off you —
+  step 3 is still yours, because a shared runner's timings swing with the host
+  and an automated verdict on them would be a coin toss. Run all three locally;
+  CI is the backstop for the two that are deterministic.
 - **The client is ClojureScript** (`src/.../app.cljs`, compiled to
   `resources/public/app.js`). The dev REPL `(start)` watch-compiles it on save
   (plain CLJS compiler, no node/npm); for a one-shot use `clojure -T:build cljs`.
