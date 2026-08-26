@@ -1,0 +1,92 @@
+name: ci
+
+# The quality gate, run on every pull request and on main itself.
+#
+# It exists because the gate was previously a human promise: CLAUDE.md asks for
+# both suites before opening a PR, and nothing checked that they were run. The
+# only workflow was tag-driven `release.yml`, so a red suite reached main and
+# was not discovered until someone cut a release — at which point the failure
+# blocks a release rather than a merge, which is the expensive end to find it.
+#
+# Deliberately NOT here: `clojure -M:bench`. It is a real gate (doc/bench.md
+# lists three defects only the bench caught), but it is a COMPARISON against a
+# table recorded on one machine, and a shared GitHub runner's numbers swing
+# with whatever else that host is doing. An automated pass/fail on them would
+# be a coin toss that teaches people to re-run CI until it goes green — the
+# exact habit that makes a real regression invisible. Benchmarks stay a local
+# step, with the numbers reported in the PR.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main            # branches only — `v*` tags are release.yml's job
+
+permissions:
+  contents: read        # nothing here writes to the repo
+
+# A force-push supersedes the run already in flight for that PR; there is no
+# point paying for the old one. `github.ref` keeps main's runs separate from
+# each PR's. Cancelling is for PRs ONLY — a cancelled run on main would leave
+# that commit with no verdict at all, which is the one place a verdict matters.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Pinned to the same CLI as release.yml: a PR that passes here must be
+      # testing what the release build will run.
+      - name: Set up Clojure
+        uses: DeLaGuardo/setup-clojure@13.6.1
+        with:
+          cli: '1.12.5.1654'
+
+      # Same reasoning as release.yml: a GitHub cache-service outage is not a
+      # test failure, so tolerate a restore/save error and resolve deps from
+      # scratch instead.
+      - name: Cache Clojure deps
+        uses: actions/cache@v6.1.0
+        continue-on-error: true
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+            ~/.deps.clj
+          key: cljdeps-${{ hashFiles('deps.edn') }}
+          restore-keys: cljdeps-
+
+      - name: Test (JVM)
+        run: clojure -X:test
+
+      # The browser half is a separate compile AND a separate runtime, so a
+      # green JVM suite says nothing about it. `!cancelled()` rather than the
+      # default `success()`: both halves should report in ONE run, so a PR that
+      # breaks both is fixed in one cycle instead of two. (node is preinstalled
+      # on the runner — the suite needs no npm and no browser.)
+      - name: Test (ClojureScript)
+        if: ${{ !cancelled() }}
+        run: clojure -T:build cljs-test
+
+      # The suite compiles :simple, because :advanced renames properties and the
+      # fake DOM it loads against would need externs to survive that. So the
+      # :advanced bundle — the one actually served — is covered only here, by
+      # compiling it and parsing the result. That is the whole reason
+      # `node --check` is in the gate: it is the last chance to catch an
+      # advanced-only breakage before it reaches a browser.
+      - name: Build the :advanced bundle
+        if: ${{ !cancelled() }}
+        run: clojure -T:build cljs
+
+      - name: Parse the :advanced bundle
+        run: node --check resources/public/app.js
